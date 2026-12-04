@@ -1,0 +1,49 @@
+name: Inspect public timetable sources
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/inspect-schedule.yml'
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect public pages and scripts
+        run: |
+          python - <<'PY'
+          import urllib.request, re, json
+          from urllib.parse import urljoin, urlparse
+          pages = [
+            "https://xn--b1aodobafmo.xn--p1ai/расписание/",
+            "http://schedule.ispu.ru/",
+            "https://ispu.ru/educational/schedule"
+          ]
+          headers = {"User-Agent":"Mozilla/5.0 Pick timetable public-source inspection"}
+          for page_url in pages:
+              print("\\n=== PAGE", page_url, "===")
+              try:
+                  req=urllib.request.Request(page_url, headers=headers)
+                  with urllib.request.urlopen(req, timeout=25) as r:
+                      html=r.read().decode("utf-8","replace")
+                      print("STATUS",r.status,"FINAL",r.url,"BYTES",len(html))
+                  scripts=re.findall(r'<script[^>]+src=["\\']([^"\\']+)',html,re.I)
+                  links=re.findall(r'<a[^>]+href=["\\']([^"\\']+)',html,re.I)
+                  print("TITLE", re.findall(r'<title[^>]*>(.*?)</title>',html,re.I|re.S)[:1])
+                  print("SCRIPT_URLS", [urljoin(page_url,x) for x in scripts[:30]])
+                  print("SCHEDULE_LINKS", [urljoin(page_url,x) for x in links if re.search(r'(xls|xlsx|pdf|ics|schedule|распис)',x,re.I)][:60])
+                  for src in scripts[:30]:
+                      u=urljoin(page_url,src)
+                      try:
+                          with urllib.request.urlopen(urllib.request.Request(u,headers=headers),timeout=15) as r:
+                              js=r.read().decode("utf-8","replace")
+                          if not js: continue
+                          patterns=[r'\.from\(\s*["\\']([^"\\']+)',r'\.rpc\(\s*["\\']([^"\\']+)',r'/rest/v1/[A-Za-z0-9_./-]+',r'https?://[^"\\' ]+']
+                          found=[]
+                          for p in patterns: found += re.findall(p,js)
+                          if found:
+                              print("BUNDLE",u,"CLUES",list(dict.fromkeys(found))[:80])
+                      except Exception as e:
+                          print("BUNDLE_ERROR",u,type(e).__name__)
+              except Exception as e:
+                  print("PAGE_ERROR",type(e).__name__,str(e)[:300])
+          PY
