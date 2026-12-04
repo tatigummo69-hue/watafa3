@@ -92,6 +92,21 @@ const server = http.createServer(async (req, res) => {
       const hosts = [...new Set((bundle.match(/https?:\\?\/\\?\/[^"'\\\s)]+/g) || [])
         .map(value => value.replace(/\\\//g, "/").split(/[/?#]/)[2])
         .filter(Boolean))].slice(0, 30);
+      const codeContexts = [];
+      for (const term of [".from(", ".rpc(", "createClient(", "calendarFeed", "supabase"]) {
+        let position = 0;
+        while ((position = bundle.indexOf(term, position)) !== -1 && codeContexts.length < 50) {
+          const start = Math.max(0, position - 160);
+          const end = Math.min(bundle.length, position + 360);
+          let snippet = bundle.slice(start, end).replace(/\\s+/g, " ");
+          snippet = snippet
+            .replace(/sb_publishable_[A-Za-z0-9._-]+/g, "[PUBLIC_KEY_REDACTED]")
+            .replace(/eyJ[A-Za-z0-9_-]{20,}/g, "[KEY_REDACTED]")
+            .replace(/(supabasePublishableKey\\s*[:=]\\s*)["'][^"']+["']/gi, "$1\"[KEY_REDACTED]\"");
+          if (!codeContexts.includes(snippet)) codeContexts.push(snippet);
+          position += term.length;
+        }
+      }
       return send(res, 200, {
         source: "Поток",
         pageHttpStatus: page.status,
@@ -99,7 +114,8 @@ const server = http.createServer(async (req, res) => {
         bundlesDownloaded: scripts.filter(Boolean).length,
         totalBundleBytes: Buffer.byteLength(bundle, "utf8"),
         externalHosts: hosts,
-        apiClues: relevant
+        apiClues: relevant,
+        codeContexts
       });
     } catch (error) {
       return send(res, 502, {
