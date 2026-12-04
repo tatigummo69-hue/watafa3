@@ -38,7 +38,9 @@ class ScheduleWidget : AppWidgetProvider() {
             R.id.day,
             (if (tomorrow) "ЗАВТРА · " else "СЕГОДНЯ · ") + day.uppercase(Locale("ru"))
         )
-        views.setTextViewText(R.id.empty, if (Lessons.forDate(date).isEmpty()) "Пар нет" else "")
+        val selection = c.getSharedPreferences("pick_settings", Context.MODE_PRIVATE)
+        val supported = selection.getString("faculty", "ИВТФ") == "ИВТФ" && selection.getString("group", "1-46") == "1-46" && selection.getString("subgroup", "X") == "X"
+        views.setTextViewText(R.id.empty, if (!supported) "Для этой группы ещё нет загруженного расписания" else if (Lessons.forDate(date).isEmpty()) "Пар нет" else "")
         val serviceIntent = Intent(c, WidgetLessonsService::class.java).apply {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             data = android.net.Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
