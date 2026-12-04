@@ -1,4 +1,4 @@
-name: Inspect public timetable API
+name: Inspect public timetable feeds
 on:
   workflow_dispatch:
   push:
@@ -8,7 +8,7 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Query published public schedule metadata
+      - name: Test public group calendar feeds
         run: |
           python - <<'PY'
           import urllib.request, re, json, concurrent.futures
@@ -20,9 +20,9 @@ jobs:
                   if tag=="script":
                       src=dict(attrs).get("src")
                       if src: self.src.append(src)
-          base="https://xn--b1aodobafmo.xn--p1ai/%D1%80%D0%B0%D1%81%D0%BF%D0%B8%D1%81%D0%B0%D0%BD%D0%B8%D0%B5/"
+          base="https://xn--b1aodobafmo.xn--p1ai/"
           h={"User-Agent":"Mozilla/5.0 Pick public schedule client"}
-          with urllib.request.urlopen(urllib.request.Request(base,headers=h),timeout=20) as r: page=r.read().decode("utf-8","replace")
+          with urllib.request.urlopen(urllib.request.Request(urljoin(base,"%D1%80%D0%B0%D1%81%D0%BF%D0%B8%D1%81%D0%B0%D0%BD%D0%B8%D0%B5/"),headers=h),timeout=20) as r: page=r.read().decode("utf-8","replace")
           parser=Scripts(); parser.feed(page)
           def get(p):
               try:
@@ -30,34 +30,15 @@ jobs:
               except: return ""
           with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex: scripts=list(ex.map(get,parser.src))
           bundle="\\n".join(scripts).replace("\\\\/", "/").replace("\\/", "/")
-          urlm=re.search(r"https?://[a-z0-9]+[.]supabase[.]co",bundle)
-          keym=re.search(r"sb_publishable_[A-Za-z0-9._-]+",bundle)
-          if not keym:
-              m=re.search(r"supabasePublishableKey.{0,300}",bundle)
-              print("KEY_CONTEXT",m.group(0)[:300] if m else "missing")
-              print("PUBLIC_API_CONFIG_FOUND",bool(urlm),False)
-              raise SystemExit(0)
-          if not urlm:
-              for term in ["supabaseProjectUrl","supabase.co","supabasePublishableKey"]:
-                  p=bundle.find(term); print("CONFIG_CONTEXT",term,bundle[max(0,p-300):p+600] if p>=0 else "missing")
-              print("PUBLIC_API_CONFIG_FOUND",False,True)
-              raise SystemExit(0)
-          api=urlm.group(0); key=keym.group(0)
-          print("PUBLIC_API_HOST",api,"BUNDLES",len(parser.src),"DOWNLOADED",sum(bool(x) for x in scripts))
-          for term in ["public_schedule_state","public_content_revisions","calendarFeed","schedule_snapshot","schedule_catalog"]:
-              ps=[m.start() for m in re.finditer(term,bundle)]
+          for term in ["fetchPublishedSchedule","async function r(","async function n(","schedule-packages","/calendars/"]:
+              ps=[m.start() for m in re.finditer(re.escape(term),bundle)]
               print("\\nCODE",term,"COUNT",len(ps))
-              for p in ps[:2]: print(bundle[max(0,p-700):p+1800])
-          def call(label,url,body=None):
-              headers={"apikey":key,"Authorization":"Bearer "+key,"Accept":"application/json","Content-Type":"application/json"}
-              data=json.dumps(body).encode() if body is not None else None
-              req=urllib.request.Request(url,data=data,headers=headers,method="POST" if body is not None else "GET")
+              for p in ps[:3]: print(bundle[max(0,p-900):p+2600])
+          for path in ["calendars/ivtf-1-923.ics","calendars/ivtf-1-923-regular.ics","calendars/ivtf-1-923-zero.ics","calendars/ivtf-1-918.ics"]:
               try:
-                  with urllib.request.urlopen(req,timeout=18) as r:
-                      raw=r.read().decode("utf-8","replace")
-                      print("\\nRESULT",label,"STATUS",r.status,"BODY",raw[:12000])
-              except Exception as e:
-                  print("\\nRESULT",label,"ERROR",type(e).__name__,str(e)[:800])
-          call("public_schedule_state",api+"/rest/v1/rpc/public_schedule_state",{})
-          call("public_content_revisions",api+"/rest/v1/public_content_revisions?select=*&limit=20")
+                  req=urllib.request.Request(urljoin(base,path),headers=h)
+                  with urllib.request.urlopen(req,timeout=20) as r:
+                      body=r.read().decode("utf-8","replace")
+                      print("\\nFEED",path,"STATUS",r.status,"TYPE",r.headers.get("content-type"),"BYTES",len(body),"BODY",body[:10000])
+              except Exception as e: print("\\nFEED",path,"ERROR",type(e).__name__,str(e)[:600])
           PY
