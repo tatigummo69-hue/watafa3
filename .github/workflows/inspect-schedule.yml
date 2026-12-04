@@ -30,7 +30,7 @@ jobs:
               except: return ""
           with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex: scripts=list(ex.map(get,parser.src))
           bundle="\\n".join(scripts).replace("\\\\/", "/").replace("\\/", "/")
-          urlm=re.search(r"https?://[a-z0-9]+\\.supabase\\.co",bundle)
+          urlm=re.search(r"https?://[a-z0-9]+[.]supabase[.]co",bundle)
           keym=re.search(r"sb_publishable_[A-Za-z0-9._-]+",bundle)
           if not keym:
               m=re.search(r"supabasePublishableKey.{0,300}",bundle)
