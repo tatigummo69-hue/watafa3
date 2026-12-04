@@ -9,10 +9,18 @@ import java.time.LocalDate
 
 class WidgetLessonsService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
-        WidgetLessonsFactory(applicationContext)
+        WidgetLessonsFactory(
+            applicationContext,
+            intent.getIntExtra("widget_min_width", 110),
+            intent.getIntExtra("widget_min_height", 110)
+        )
 }
 
-class WidgetLessonsFactory(private val context: Context) : RemoteViewsService.RemoteViewsFactory {
+class WidgetLessonsFactory(
+    private val context: Context,
+    private val minWidth: Int,
+    private val minHeight: Int
+) : RemoteViewsService.RemoteViewsFactory {
     private var lessons: List<Lesson> = emptyList()
 
     override fun onCreate() = load()
@@ -36,9 +44,9 @@ class WidgetLessonsFactory(private val context: Context) : RemoteViewsService.Re
                 "лаб." -> "ЛАБОРАТОРНАЯ"
                 else -> lesson.kind.uppercase()
             }
-            setViewVisibility(R.id.lesson_kind, if (settings.getBoolean("show_kind", true)) android.view.View.VISIBLE else android.view.View.GONE)
+            setViewVisibility(R.id.lesson_kind, if (settings.getBoolean("show_kind", true) && minWidth >= 135) android.view.View.VISIBLE else android.view.View.GONE)
             setTextViewText(R.id.lesson_kind, kind)
-            setViewVisibility(R.id.lesson_teacher, if (settings.getBoolean("show_teacher", true)) android.view.View.VISIBLE else android.view.View.GONE)
+            setViewVisibility(R.id.lesson_teacher, if (settings.getBoolean("show_teacher", true) && minWidth >= 175 && minHeight >= 145) android.view.View.VISIBLE else android.view.View.GONE)
             setTextViewText(R.id.lesson_teacher, lesson.teacher)
             when (settings.getString("widget_style", "Стекло")) {
                 "Тёмный" -> setInt(R.id.lesson_card_root, "setBackgroundColor", 0xFF202024.toInt())
