@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 data class DatedLesson(val date: String, val lesson: Lesson)
+data class CatalogGroup(val faculty: String, val course: Int, val name: String, val subgroups: List<String>)
 
 /**
  * Local offline cache. Network updates replace only the selected group's timetable.
@@ -91,6 +92,38 @@ class ScheduleDatabase(context: Context) : SQLiteOpenHelper(context, "pick_sched
         } finally {
             db.endTransaction()
         }
+    }
+
+    fun replaceCatalog(entries: List<CatalogGroup>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("groups", null, null)
+            entries.forEach { entry ->
+                entry.subgroups.distinct().forEach { subgroup ->
+                    db.insertWithOnConflict("groups", null, ContentValues().apply {
+                        put("faculty", entry.faculty)
+                        put("course", entry.course)
+                        put("group_name", entry.name)
+                        put("subgroup", subgroup)
+                    }, SQLiteDatabase.CONFLICT_IGNORE)
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun subgroupsFor(faculty: String, course: Int, group: String): List<String> {
+        val result = mutableListOf<String>()
+        readableDatabase.rawQuery(
+            """SELECT DISTINCT subgroup FROM groups
+               WHERE faculty=? AND course=? AND group_name=?
+               ORDER BY CASE subgroup WHEN 'X' THEN 0 WHEN 'Y' THEN 1 ELSE 2 END""".trimIndent(),
+            arrayOf(faculty, course.toString(), group)
+        ).use { cursor -> while (cursor.moveToNext()) result.add(cursor.getString(0)) }
+        return result
     }
 
     fun groupsFor(faculty: String, course: Int): List<String> {
