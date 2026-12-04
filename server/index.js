@@ -186,6 +186,73 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+
+  // Trace the public Potok schedule synchronization code path without exposing keys.
+  if (req.method === "GET" && url.pathname === "/debug/potok-sync") {
+    try {
+      const page = await fetch(POTOK_URL, {
+        headers: { "User-Agent": "PickScheduleProbe/1.0 (public page diagnostics)" },
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!page.ok) return send(res, 502, { error: "potok_page_failed", httpStatus: page.status });
+      const html = await page.text();
+      const scriptPaths = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)]
+        .map(match => match[1]).slice(0, 30);
+      const scripts = await Promise.all(scriptPaths.map(async (path) => {
+        try {
+          const response = await fetch(new URL(path, page.url), {
+            headers: { "User-Agent": "PickScheduleProbe/1.0 (public page diagnostics)" },
+            signal: AbortSignal.timeout(12000)
+          });
+          return response.ok ? await response.text() : "";
+        } catch { return ""; }
+      }));
+      const bundle = scripts.join("\n");
+      const redact = (value) => value
+        .replace(/sb_publishable_[A-Za-z0-9._-]+/g, "[PUBLIC_KEY_REDACTED]")
+        .replace(/eyJ[A-Za-z0-9_-]{20,}/g, "[KEY_REDACTED]")
+        .replace(/(supabasePublishableKey\s*[:=]\s*)["'][^"']+["']/gi, '$1"[KEY_REDACTED]"');
+      const markers = [
+        "public_content_revisions", "public_schedule_state", "catalog_version",
+        "schedule_snapshot", "schedule_catalog", "calendarFeed",
+        "Public revisions pagination limit exceeded", "async function o(e,t,s={})"
+      ];
+      const contexts = [];
+      const seen = new Set();
+      for (const term of markers) {
+        let p = 0;
+        while ((p = bundle.indexOf(term, p)) !== -1 && contexts.length < 24) {
+          const start = Math.max(0, p - 900);
+          const end = Math.min(bundle.length, p + 2600);
+          const snippet = redact(bundle.slice(start, end).replace(/\s+/g, " "));
+          if (!seen.has(snippet)) {
+            seen.add(snippet);
+            contexts.push({ marker: term, snippet });
+          }
+          p += term.length;
+        }
+      }
+      const tableCalls = [...new Set([...bundle.matchAll(/\.from\(\s*["']([^"']+)["']/g)].map(m => m[1]))].slice(0, 100);
+      const rpcCalls = [...new Set([...bundle.matchAll(/\.rpc\(\s*["']([^"']+)["']/g)].map(m => m[1]))].slice(0, 100);
+      const restResources = [...new Set([...bundle.matchAll(/\/rest\/v1\/([A-Za-z0-9_./-]+)/g)].map(m => m[1].split(/[?#]/)[0]))].slice(0, 100);
+      return send(res, 200, {
+        source: "Поток",
+        pageHttpStatus: page.status,
+        bundlesDownloaded: scripts.filter(Boolean).length,
+        totalBundleBytes: Buffer.byteLength(bundle, "utf8"),
+        tableCalls,
+        rpcCalls,
+        restResources,
+        contexts
+      });
+    } catch (error) {
+      return send(res, 502, {
+        error: "potok_sync_probe_failed",
+        message: error.name === "TimeoutError" ? "Загрузка файлов заняла слишком долго." : String(error.message || error)
+      });
+    }
+  }
+
   if (req.method === "GET" && url.pathname === "/api/schedule") {
     return send(res, 503, {
       error: "schedule_source_not_connected",
