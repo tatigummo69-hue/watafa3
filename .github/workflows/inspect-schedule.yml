@@ -11,7 +11,7 @@ jobs:
       - name: Query published public schedule metadata
         run: |
           python - <<'PY'
-          import urllib.request, re, json
+          import urllib.request, re, json, concurrent.futures
           from html.parser import HTMLParser
           from urllib.parse import urljoin
           class Scripts(HTMLParser):
@@ -22,13 +22,14 @@ jobs:
                       if src: self.src.append(src)
           base="https://xn--b1aodobafmo.xn--p1ai/%D1%80%D0%B0%D1%81%D0%BF%D0%B8%D1%81%D0%B0%D0%BD%D0%B8%D0%B5/"
           h={"User-Agent":"Mozilla/5.0 Pick public schedule client"}
-          with urllib.request.urlopen(urllib.request.Request(base,headers=h),timeout=30) as r: page=r.read().decode("utf-8","replace")
+          with urllib.request.urlopen(urllib.request.Request(base,headers=h),timeout=20) as r: page=r.read().decode("utf-8","replace")
           parser=Scripts(); parser.feed(page)
-          bundle=""
-          for p in parser.src:
+          def get(p):
               try:
-                  with urllib.request.urlopen(urllib.request.Request(urljoin(base,p),headers=h),timeout=15) as r: bundle+=r.read().decode("utf-8","replace")+"\\n"
-              except: pass
+                  with urllib.request.urlopen(urllib.request.Request(urljoin(base,p),headers=h),timeout=12) as r: return r.read().decode("utf-8","replace")
+              except: return ""
+          with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex: scripts=list(ex.map(get,parser.src))
+          bundle="\\n".join(scripts)
           urlm=re.search(r"https://[a-z0-9]+\\.supabase\\.co",bundle)
           keym=re.search(r"sb_publishable_[A-Za-z0-9._-]+",bundle)
           if not keym:
@@ -40,17 +41,21 @@ jobs:
               print("PUBLIC_API_CONFIG_FOUND",False,True)
               raise SystemExit(0)
           api=urlm.group(0); key=keym.group(0)
-          print("PUBLIC_API_HOST",api,"BUNDLES",len(parser.src))
+          print("PUBLIC_API_HOST",api,"BUNDLES",len(parser.src),"DOWNLOADED",sum(bool(x) for x in scripts))
+          for term in ["public_schedule_state","public_content_revisions","calendarFeed","schedule_snapshot","schedule_catalog"]:
+              ps=[m.start() for m in re.finditer(term,bundle)]
+              print("\\nCODE",term,"COUNT",len(ps))
+              for p in ps[:2]: print(bundle[max(0,p-700):p+1800])
           def call(label,url,body=None):
               headers={"apikey":key,"Authorization":"Bearer "+key,"Accept":"application/json","Content-Type":"application/json"}
               data=json.dumps(body).encode() if body is not None else None
               req=urllib.request.Request(url,data=data,headers=headers,method="POST" if body is not None else "GET")
               try:
-                  with urllib.request.urlopen(req,timeout=25) as r:
+                  with urllib.request.urlopen(req,timeout=18) as r:
                       raw=r.read().decode("utf-8","replace")
-                      print("\\nRESULT",label,"STATUS",r.status,"BODY",raw[:16000])
+                      print("\\nRESULT",label,"STATUS",r.status,"BODY",raw[:12000])
               except Exception as e:
-                  print("\\nRESULT",label,"ERROR",type(e).__name__,str(e)[:1000])
+                  print("\\nRESULT",label,"ERROR",type(e).__name__,str(e)[:800])
           call("public_schedule_state",api+"/rest/v1/rpc/public_schedule_state",{})
-          call("public_content_revisions",api+"/rest/v1/public_content_revisions?select=*&limit=30")
+          call("public_content_revisions",api+"/rest/v1/public_content_revisions?select=*&limit=20")
           PY
