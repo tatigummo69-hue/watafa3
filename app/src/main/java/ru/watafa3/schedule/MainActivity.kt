@@ -30,10 +30,12 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.rgb(10, 10, 12)
         if (prefs.getString("group", null) == "46") prefs.edit().putString("group", "1-46").apply()
         showSchedule()
-        ScheduleSync.syncSelected(this) { updated ->
-            if (updated) {
-                refreshWidgets()
-                showSchedule()
+        ScheduleSync.syncCatalog(this) {
+            ScheduleSync.syncSelected(this) { updated ->
+                if (updated) {
+                    refreshWidgets()
+                    showSchedule()
+                }
             }
         }
     }
@@ -96,9 +98,12 @@ class MainActivity : Activity() {
         }
         root.addView(switcher, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(16) })
         root.addView(label(date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))).replaceFirstChar { it.uppercase() }, 17f, Color.WHITE, true))
-        val lessons = ScheduleDatabase(this).lessonsFor(date, faculty, course.toIntOrNull() ?: 1, group, subgroup)
-        if (lessons.isEmpty() && !(faculty == "ИВТФ" && course == "1" && group == "1-46" && subgroup == "X" && date.dayOfWeek.value == 7)) {
-            root.addView(label("Для этой группы пока нет расписания в локальной базе. Сейчас загружены подтверждённые данные ИВТФ · 1 курс · 1-46 · X.", 14f, 0xFFBDBDC4.toInt()))
+        val database = ScheduleDatabase(this)
+        val courseNumber = course.toIntOrNull() ?: 1
+        val lessons = database.lessonsFor(date, faculty, courseNumber, group, subgroup)
+        val hasSchedule = database.hasLessonsForGroup(faculty, courseNumber, group, subgroup)
+        if (lessons.isEmpty() && !hasSchedule) {
+            root.addView(label("Для этой группы пока нет сохранённого расписания. Подключись к интернету и обнови данные.", 14f, 0xFFBDBDC4.toInt()))
             return
         }
         if (lessons.isEmpty()) root.addView(label("На этот день пар нет", 15f, 0xFFBDBDC4.toInt()))
@@ -156,19 +161,34 @@ class MainActivity : Activity() {
             }
         }
 
-        val groups = ScheduleDatabase(this).groupsFor(faculty, course.toIntOrNull() ?: 1)
-        val group = prefs.getString("group", "1-46") ?: "1-46"
+        val database = ScheduleDatabase(this)
+        val courseNumber = course.toIntOrNull() ?: 1
+        val groups = database.groupsFor(faculty, courseNumber)
+        var group = prefs.getString("group", "1-46") ?: "1-46"
         if (groups.isNotEmpty()) {
-            addSpinner(root, "Группа", groups, if (group in groups) group else groups.first()) {
-                prefs.edit().putString("group", it).apply()
+            if (group !in groups) {
+                group = groups.first()
+                prefs.edit().putString("group", group).apply()
             }
-            val subgroups = listOf("X", "Y", "Общая")
-            val subgroup = prefs.getString("subgroup", "X") ?: "X"
-            addSpinner(root, "Подгруппа", subgroups, subgroup) { prefs.edit().putString("subgroup", it).apply() }
+            addSpinner(root, "Группа", groups, group) {
+                if (prefs.getString("group", "") != it) {
+                    prefs.edit().putString("group", it).apply()
+                    showSelection()
+                }
+            }
+            val subgroups = database.subgroupsFor(faculty, courseNumber, group).ifEmpty { listOf("Общая") }
+            var subgroup = prefs.getString("subgroup", "X") ?: "X"
+            if (subgroup !in subgroups) {
+                subgroup = subgroups.first()
+                prefs.edit().putString("subgroup", subgroup).apply()
+            }
+            addSpinner(root, "Подгруппа", subgroups, subgroup) {
+                prefs.edit().putString("subgroup", it).apply()
+            }
         } else {
-            root.addView(label("Для выбранного факультета и курса список групп появится после загрузки общей базы расписаний.", 13f, 0xFFB8B8BE.toInt()))
+            root.addView(label("Каталог групп ещё не загружен. Открой приложение с интернетом для синхронизации.", 13f, 0xFFB8B8BE.toInt()))
         }
-        root.addView(label("Каталог групп и расписание хранятся локально в SQLite. Сейчас в базе есть проверенное расписание ИВТФ · 1 курс · 1-46 · X; остальные группы добавляются импортом семестровой базы.", 12f, 0xFF8F8F97.toInt()))
+        root.addView(label("Каталог и расписание синхронизируются с Потоком и сохраняются на устройстве для работы без интернета.", 12f, 0xFF8F8F97.toInt()))
         val apply = TextView(this).apply {
             text = "Применить"; gravity = Gravity.CENTER; textSize = 15f; setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.BLACK); background = shape(Color.WHITE, radius = 18); setPadding(0, dp(15), 0, dp(15))
