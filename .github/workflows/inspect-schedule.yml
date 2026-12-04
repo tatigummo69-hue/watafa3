@@ -1,4 +1,4 @@
-name: Inspect public timetable sources
+name: Inspect public timetable snapshots
 on:
   workflow_dispatch:
   push:
@@ -8,46 +8,17 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect public pages and scripts
+      - name: Inspect server-rendered public snapshots
         run: |
           python - <<'PY'
-          import urllib.request, re
-          from html.parser import HTMLParser
-          from urllib.parse import urljoin
-          class Tags(HTMLParser):
-              def __init__(self):
-                  super().__init__(); self.items=[]
-              def handle_starttag(self, tag, attrs):
-                  a=dict(attrs)
-                  if tag in ("a","form","iframe","script","link","select","option","input","object","embed"):
-                      self.items.append((tag,a))
-          pages = [
-            "https://xn--b1aodobafmo.xn--p1ai/%D1%80%D0%B0%D1%81%D0%BF%D0%B8%D1%81%D0%B0%D0%BD%D0%B8%D0%B5/",
-            "http://schedule.ispu.ru/",
-            "http://ispu.ru/educational/schedule"
-          ]
-          headers = {"User-Agent":"Mozilla/5.0 Pick timetable public-source inspection"}
-          for page_url in pages:
-              print("\\n=== PAGE", page_url, "===")
-              try:
-                  req=urllib.request.Request(page_url, headers=headers)
-                  with urllib.request.urlopen(req, timeout=25) as r:
-                      html=r.read().decode("utf-8","replace")
-                      final=r.url
-                      print("STATUS",r.status,"FINAL",final,"BYTES",len(html))
-                  parser=Tags(); parser.feed(html)
-                  for tag,attrs in parser.items[:180]:
-                      if tag not in ("option",) or attrs:
-                          print("TAG",tag,attrs)
-                  for pattern in [r"(?i).{0,100}(?:\.php|\.aspx|\.ashx|\.json|\.xml|\.ics|\.xls|\.xlsx|\.pdf|api/|schedule|расписан).{0,160}"]:
-                      hits=re.findall(pattern,html)
-                      print("HTML_CLUES",hits[:100])
-                  for extra in ("robots.txt","sitemap.xml"):
-                      try:
-                          with urllib.request.urlopen(urllib.request.Request(urljoin(final,extra),headers=headers),timeout=10) as r:
-                              body=r.read().decode("utf-8","replace")
-                          print("EXTRA",extra,"STATUS",r.status,"BODY",body[:4000])
-                      except Exception as e: print("EXTRA_ERROR",extra,type(e).__name__)
-              except Exception as e:
-                  print("PAGE_ERROR",type(e).__name__,str(e)[:300])
+          import urllib.request, re, html
+          u="https://xn--b1aodobafmo.xn--p1ai/%D1%80%D0%B0%D1%81%D0%BF%D0%B8%D1%81%D0%B0%D0%BD%D0%B8%D0%B5/"
+          req=urllib.request.Request(u,headers={"User-Agent":"Mozilla/5.0"})
+          with urllib.request.urlopen(req,timeout=30) as r: page=r.read().decode("utf-8","replace")
+          print("PAGE_BYTES",len(page))
+          for marker in ['"snapshot":','"permanentSnapshot":','"groups":','"facultyId":','"groupId":','"lessons":']:
+              positions=[m.start() for m in re.finditer(re.escape(marker),page)]
+              print("\\nMARKER",marker,"COUNT",len(positions))
+              for p in positions[:4]:
+                  print("CONTEXT",html.unescape(page[max(0,p-400):p+12000]))
           PY
