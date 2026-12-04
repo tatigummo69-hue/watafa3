@@ -134,14 +134,40 @@ class MainActivity : Activity() {
         root.addView(label("Выбери параметры расписания", 14f, 0xFFB8B8BE.toInt()))
         val faculties = listOf("ИВТФ", "ИФФ", "ТЭФ", "ФЭУ", "ЭМФ", "ЭЭФ")
         val faculty = prefs.getString("faculty", "ИВТФ") ?: "ИВТФ"
-        addSpinner(root, "Факультет", faculties, faculty) { prefs.edit().putString("faculty", it).apply() }
-        val groups = if (faculty == "ИВТФ") listOf("1-46", "40", "40К", "43К", "45х", "45хх", "47", "48", "49") else listOf("Выбрать группу на Потоке")
+        addSpinner(root, "Факультет", faculties, faculty) {
+            if (prefs.getString("faculty", "ИВТФ") != it) {
+                prefs.edit().putString("faculty", it).apply()
+                showSelection()
+            }
+        }
+
+        val courses = listOf("1", "2", "3", "4")
+        val course = prefs.getString("course", "1") ?: "1"
+        addSpinner(root, "Курс", courses, course) {
+            if (prefs.getString("course", "1") != it) {
+                prefs.edit().putString("course", it).apply()
+                showSelection()
+            }
+        }
+
+        // Пока в локальном каталоге есть только подтверждённая группа 1-46 первого курса.
+        // Остальные группы добавим вместе с общей базой расписаний.
+        val groups = when {
+            faculty == "ИВТФ" && course == "1" -> listOf("1-46")
+            else -> emptyList()
+        }
         val group = prefs.getString("group", "1-46") ?: "1-46"
-        addSpinner(root, "Группа", groups, if (group in groups) group else groups.first()) { prefs.edit().putString("group", it).apply() }
-        val subgroups = listOf("X", "Y", "Общая")
-        val subgroup = prefs.getString("subgroup", "X") ?: "X"
-        addSpinner(root, "Подгруппа", subgroups, subgroup) { prefs.edit().putString("subgroup", it).apply() }
-        root.addView(label("Список факультетов и групп сверяется с доступными разделами Потока. Для остальных групп подключение расписания ещё требует настройки источника данных.", 12f, 0xFF8F8F97.toInt()))
+        if (groups.isNotEmpty()) {
+            addSpinner(root, "Группа", groups, if (group in groups) group else groups.first()) {
+                prefs.edit().putString("group", it).apply()
+            }
+            val subgroups = listOf("X", "Y", "Общая")
+            val subgroup = prefs.getString("subgroup", "X") ?: "X"
+            addSpinner(root, "Подгруппа", subgroups, subgroup) { prefs.edit().putString("subgroup", it).apply() }
+        } else {
+            root.addView(label("Для выбранного факультета и курса список групп появится после загрузки общей базы расписаний.", 13f, 0xFFB8B8BE.toInt()))
+        }
+        root.addView(label("Выбор факультета, курса, группы и подгруппы сохраняется на телефоне. Сейчас в приложении доступна локальная группа ИВТФ · 1-46 · 1 курс · X.", 12f, 0xFF8F8F97.toInt()))
         val apply = TextView(this).apply {
             text = "Применить"; gravity = Gravity.CENTER; textSize = 15f; setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.BLACK); background = shape(Color.WHITE, radius = 18); setPadding(0, dp(15), 0, dp(15))
