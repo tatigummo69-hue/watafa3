@@ -12,27 +12,35 @@ jobs:
         run: |
           python - <<'PY'
           import urllib.request, re, json
+          from html.parser import HTMLParser
           from urllib.parse import urljoin
+          class Scripts(HTMLParser):
+              def __init__(self): super().__init__(); self.src=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag=="script":
+                      src=dict(attrs).get("src")
+                      if src: self.src.append(src)
           base="https://xn--b1aodobafmo.xn--p1ai/%D1%80%D0%B0%D1%81%D0%BF%D0%B8%D1%81%D0%B0%D0%BD%D0%B8%D0%B5/"
           h={"User-Agent":"Mozilla/5.0 Pick public schedule client"}
           with urllib.request.urlopen(urllib.request.Request(base,headers=h),timeout=30) as r: page=r.read().decode("utf-8","replace")
-          paths=re.findall(r'<script[^>]+src=["\']([^"\']+)',page,re.I)
+          parser=Scripts(); parser.feed(page)
           bundle=""
-          for p in paths:
+          for p in parser.src:
               try:
                   with urllib.request.urlopen(urllib.request.Request(urljoin(base,p),headers=h),timeout=15) as r: bundle+=r.read().decode("utf-8","replace")+"\\n"
               except: pass
-          urlm=re.search(r'https://[a-z0-9]+\.supabase\.co',bundle)
-          keym=re.search(r'(?:supabasePublishableKey|sb_publishable_)[^,;]{0,20}["\'](sb_publishable_[A-Za-z0-9._-]+)["\']',bundle)
+          urlm=re.search(r"https://[a-z0-9]+\\.supabase\\.co",bundle)
+          keym=re.search(r"sb_publishable_[A-Za-z0-9._-]+",bundle)
           if not keym:
-              keym=re.search(r'["\'](sb_publishable_[A-Za-z0-9._-]+)["\']',bundle)
-          if not urlm or not keym:
-              print("SUPABASE_CONFIG_FOUND",bool(urlm),bool(keym))
-              for term in ["supabasePublishableKey","public_schedule_state","public_content_revisions"]:
-                  p=bundle.find(term); print("CODE",term,bundle[max(0,p-500):p+1200] if p>=0 else "missing")
+              m=re.search(r"supabasePublishableKey.{0,300}",bundle)
+              print("KEY_CONTEXT",m.group(0)[:300] if m else "missing")
+              print("PUBLIC_API_CONFIG_FOUND",bool(urlm),False)
               raise SystemExit(0)
-          api=urlm.group(0); key=keym.group(1)
-          print("PUBLIC_API_HOST",api,"BUNDLES",len(paths))
+          if not urlm:
+              print("PUBLIC_API_CONFIG_FOUND",False,True)
+              raise SystemExit(0)
+          api=urlm.group(0); key=keym.group(0)
+          print("PUBLIC_API_HOST",api,"BUNDLES",len(parser.src))
           def call(label,url,body=None):
               headers={"apikey":key,"Authorization":"Bearer "+key,"Accept":"application/json","Content-Type":"application/json"}
               data=json.dumps(body).encode() if body is not None else None
