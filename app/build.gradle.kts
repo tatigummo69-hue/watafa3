@@ -1,0 +1,6 @@
+plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+android {
+    namespace = "ru.watafa3.schedule"
+    compileSdk = 35
+    defaultConfig { applicationId = "ru.watafa3.schedule"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "1.0" }
+}
