@@ -28,6 +28,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(10, 10, 12)
         window.navigationBarColor = Color.rgb(10, 10, 12)
+        if (prefs.getString("group", null) == "46") prefs.edit().putString("group", "1-46").apply()
         showSchedule()
     }
 
@@ -134,7 +135,7 @@ class MainActivity : Activity() {
         val faculties = listOf("ИВТФ", "ИФФ", "ТЭФ", "ФЭУ", "ЭМФ", "ЭЭФ")
         val faculty = prefs.getString("faculty", "ИВТФ") ?: "ИВТФ"
         addSpinner(root, "Факультет", faculties, faculty) { prefs.edit().putString("faculty", it).apply() }
-        val groups = if (faculty == "ИВТФ") listOf("1-46", "40", "40К", "43К", "45х", "45хх", "46", "47", "48", "49") else listOf("Выбрать группу на Потоке")
+        val groups = if (faculty == "ИВТФ") listOf("1-46", "40", "40К", "43К", "45х", "45хх", "47", "48", "49") else listOf("Выбрать группу на Потоке")
         val group = prefs.getString("group", "1-46") ?: "1-46"
         addSpinner(root, "Группа", groups, if (group in groups) group else groups.first()) { prefs.edit().putString("group", it).apply() }
         val subgroups = listOf("X", "Y", "Общая")
