@@ -8,6 +8,17 @@
     android:background="@drawable/widget_bg">
 
     <TextView
+        android:id="@+id/easter_egg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:text="ДАРИЙ&#10;ГРЯЗНУЛЬКА"
+        android:textColor="#FFFFFFFF"
+        android:textStyle="bold"
+        android:textSize="22sp"
+        android:visibility="gone" />
+
+    <TextView
         android:id="@+id/day"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
