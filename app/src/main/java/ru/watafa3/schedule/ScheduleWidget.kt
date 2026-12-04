@@ -28,6 +28,11 @@ class ScheduleWidget : AppWidgetProvider() {
         ids.forEach { update(c, m, it) }
     }
 
+    override fun onAppWidgetOptionsChanged(c: Context, m: AppWidgetManager, id: Int, newOptions: android.os.Bundle) {
+        update(c, m, id)
+        m.notifyAppWidgetViewDataChanged(id, R.id.lessons)
+    }
+
     private fun update(c: Context, m: AppWidgetManager, id: Int) {
         val tomorrow = c.getSharedPreferences("widget", Context.MODE_PRIVATE)
             .getBoolean("tomorrow", false)
