@@ -30,6 +30,12 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.rgb(10, 10, 12)
         if (prefs.getString("group", null) == "46") prefs.edit().putString("group", "1-46").apply()
         showSchedule()
+        ScheduleSync.syncSelected(this) { updated ->
+            if (updated) {
+                refreshWidgets()
+                showSchedule()
+            }
+        }
     }
 
     private fun label(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
@@ -166,7 +172,15 @@ class MainActivity : Activity() {
         val apply = TextView(this).apply {
             text = "Применить"; gravity = Gravity.CENTER; textSize = 15f; setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.BLACK); background = shape(Color.WHITE, radius = 18); setPadding(0, dp(15), 0, dp(15))
-            setOnClickListener { refreshWidgets(); showSchedule() }
+            setOnClickListener {
+                showSchedule()
+                ScheduleSync.syncSelected(this@MainActivity) { updated ->
+                    if (updated) {
+                        refreshWidgets()
+                        showSchedule()
+                    }
+                }
+            }
         }
         root.addView(apply, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) })
         val openPotok = TextView(this).apply {
