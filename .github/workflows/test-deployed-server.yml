@@ -1,0 +1,41 @@
+name: Verify deployed Pick sync
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'server/index.js'
+      - '.github/workflows/test-deployed-server.yml'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for Render service
+        run: |
+          for i in $(seq 1 36); do
+            if curl -fsS --max-time 12 https://pick-server.onrender.com/health >/tmp/health.json; then
+              cat /tmp/health.json
+              break
+            fi
+            sleep 10
+          done
+          test -s /tmp/health.json
+      - name: Verify live catalog and group timetable
+        run: |
+          curl -fsS --max-time 45 https://pick-server.onrender.com/api/catalog > /tmp/catalog.json
+          python - <<'PY'
+          import json
+          d=json.load(open("/tmp/catalog.json"))
+          f=next(x for x in d["faculties"] if x["id"]=="ivtf")
+          c=next(x for x in f["courses"] if x["number"]==1)
+          g=next(x for x in c["groups"] if x["name"]=="1-46")
+          print("catalog:",d["semester"],"faculties:",len(d["faculties"]),"group:",g)
+          assert g["id"]=="923"
+          PY
+          curl -fsS --max-time 60 "https://pick-server.onrender.com/api/schedule?faculty=%D0%98%D0%92%D0%A2%D0%A4&course=1&group=1-46&subgroup=X" > /tmp/schedule.json
+          python - <<'PY'
+          import json
+          d=json.load(open("/tmp/schedule.json"))
+          print("schedule:",d["group"],d["englishTrack"],"events:",d["lessonCount"])
+          print("first:",d["lessons"][:1])
+          assert d["ok"] and d["groupId"]=="923" and d["lessonCount"]>0
+          PY
