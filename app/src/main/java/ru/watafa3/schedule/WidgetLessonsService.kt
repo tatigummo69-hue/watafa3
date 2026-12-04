@@ -11,15 +11,13 @@ class WidgetLessonsService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
         WidgetLessonsFactory(
             applicationContext,
-            intent.getIntExtra("widget_min_width", 110),
-            intent.getIntExtra("widget_min_height", 110)
+            intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         )
 }
 
 class WidgetLessonsFactory(
     private val context: Context,
-    private val minWidth: Int,
-    private val minHeight: Int
+    private val widgetId: Int
 ) : RemoteViewsService.RemoteViewsFactory {
     private var lessons: List<Lesson> = emptyList()
 
@@ -44,6 +42,9 @@ class WidgetLessonsFactory(
                 "лаб." -> "ЛАБОРАТОРНАЯ"
                 else -> lesson.kind.uppercase()
             }
+            val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
+            val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
+            val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
             setViewVisibility(R.id.lesson_kind, if (settings.getBoolean("show_kind", true) && minWidth >= 135) android.view.View.VISIBLE else android.view.View.GONE)
             setTextViewText(R.id.lesson_kind, kind)
             setViewVisibility(R.id.lesson_teacher, if (settings.getBoolean("show_teacher", true) && minWidth >= 175 && minHeight >= 145) android.view.View.VISIBLE else android.view.View.GONE)
