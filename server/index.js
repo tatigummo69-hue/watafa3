@@ -145,11 +145,11 @@ const server = http.createServer(async (req, res) => {
           return response.ok ? await response.text() : "";
         } catch { return ""; }
       }));
-      const bundle = scripts.join("\\n");
-      const tables = [...new Set([...bundle.matchAll(/\\.from\\(\\s*["']([^"']+)["']/g)].map(m => m[1]))].slice(0, 100);
-      const rpcMethods = [...new Set([...bundle.matchAll(/\\.rpc\\(\\s*["']([^"']+)["']/g)].map(m => m[1]))].slice(0, 100);
-      const restPaths = [...new Set([...bundle.matchAll(/\\/rest\\/v1\\/([A-Za-z0-9_./-]+)/g)].map(m => m[1].split(/[?#]/)[0]))].slice(0, 100);
-      const storagePaths = [...new Set([...bundle.matchAll(/\\/storage\\/v1\\/object\\/([A-Za-z0-9_./-]+)/g)].map(m => m[1].split(/[?#]/)[0]))].slice(0, 100);
+      const bundle = scripts.join("\n");
+      const tables = [...new Set([...bundle.matchAll(/\.from\(\s*["']([^"']+)["']/g)].map(m => m[1]))].slice(0, 100);
+      const rpcMethods = [...new Set([...bundle.matchAll(/\.rpc\(\s*["']([^"']+)["']/g)].map(m => m[1]))].slice(0, 100);
+      const restPaths = [...new Set([...bundle.matchAll(/\/rest\/v1\/([A-Za-z0-9_./-]+)/g)].map(m => m[1].split(/[?#]/)[0]))].slice(0, 100);
+      const storagePaths = [...new Set([...bundle.matchAll(/\/storage\/v1\/object\/([A-Za-z0-9_./-]+)/g)].map(m => m[1].split(/[?#]/)[0]))].slice(0, 100);
       const terms = ["public_schedule_state", "catalog_version", "calendarFeed", ".from(", ".rpc(", "/rest/v1/", "/storage/v1/", "schedule_snapshot", "schedule_catalog"];
       const contexts = [];
       for (const term of terms) {
@@ -157,11 +157,11 @@ const server = http.createServer(async (req, res) => {
         while ((p = bundle.indexOf(term, p)) !== -1 && contexts.length < 90) {
           const start = Math.max(0, p - 260);
           const end = Math.min(bundle.length, p + 620);
-          let snippet = bundle.slice(start, end).replace(/\\s+/g, " ");
+          let snippet = bundle.slice(start, end).replace(/\s+/g, " ");
           snippet = snippet
             .replace(/sb_publishable_[A-Za-z0-9._-]+/g, "[PUBLIC_KEY_REDACTED]")
             .replace(/eyJ[A-Za-z0-9_-]{20,}/g, "[KEY_REDACTED]")
-            .replace(/(supabasePublishableKey\\s*[:=]\\s*)["'][^"']+["']/gi, '$1"[KEY_REDACTED]"');
+            .replace(/(supabasePublishableKey\s*[:=]\s*)["'][^"']+["']/gi, '$1"[KEY_REDACTED]"');
           if (!contexts.includes(snippet)) contexts.push(snippet);
           p += term.length;
         }
@@ -171,7 +171,7 @@ const server = http.createServer(async (req, res) => {
         pageHttpStatus: page.status,
         bundlesDownloaded: scripts.filter(Boolean).length,
         totalBundleBytes: Buffer.byteLength(bundle, "utf8"),
-        supabaseProjectFound: /https:\\/\\/[^"' ]+\\.supabase\\.co/.test(bundle),
+        supabaseProjectFound: /https:\/\/[^"' ]+\.supabase\.co/.test(bundle),
         publicTables: tables,
         rpcMethods,
         restPaths,
