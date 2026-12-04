@@ -60,7 +60,7 @@ class ScheduleWidget : AppWidgetProvider() {
         views.setViewVisibility(R.id.lessons, if (showEgg) android.view.View.GONE else android.view.View.VISIBLE)
         views.setViewVisibility(R.id.empty, if (showEgg) android.view.View.GONE else android.view.View.VISIBLE)
         views.setViewVisibility(R.id.toggle, if (showEgg) android.view.View.GONE else android.view.View.VISIBLE)
-        views.setTextViewText(R.id.easter_egg, "ДАРИЙ\\nГРЯЗНУЛЬКА")
+        views.setTextViewText(R.id.easter_egg, "ДАРИЙ\nГРЯЗНУЛЬКА")
         val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
         val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
         views.setViewVisibility(R.id.day, if (showEgg || minHeight < 120) android.view.View.GONE else android.view.View.VISIBLE)
