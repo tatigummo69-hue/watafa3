@@ -11,8 +11,8 @@ jobs:
       - name: Inspect public pages and scripts
         run: |
           python - <<'PY'
-          import urllib.request, re, json
-          from urllib.parse import urljoin, urlparse
+          import urllib.request, re
+          from urllib.parse import urljoin
           pages = [
             "https://xn--b1aodobafmo.xn--p1ai/расписание/",
             "http://schedule.ispu.ru/",
@@ -26,18 +26,18 @@ jobs:
                   with urllib.request.urlopen(req, timeout=25) as r:
                       html=r.read().decode("utf-8","replace")
                       print("STATUS",r.status,"FINAL",r.url,"BYTES",len(html))
-                  scripts=re.findall(r'<script[^>]+src=["\\']([^"\\']+)',html,re.I)
-                  links=re.findall(r'<a[^>]+href=["\\']([^"\\']+)',html,re.I)
-                  print("TITLE", re.findall(r'<title[^>]*>(.*?)</title>',html,re.I|re.S)[:1])
+                  scripts=re.findall(r"<script[^>]+src=[\\\"']([^\\\"']+)",html,re.I)
+                  links=re.findall(r"<a[^>]+href=[\\\"']([^\\\"']+)",html,re.I)
+                  print("TITLE", re.findall(r"<title[^>]*>(.*?)</title>",html,re.I|re.S)[:1])
                   print("SCRIPT_URLS", [urljoin(page_url,x) for x in scripts[:30]])
-                  print("SCHEDULE_LINKS", [urljoin(page_url,x) for x in links if re.search(r'(xls|xlsx|pdf|ics|schedule|распис)',x,re.I)][:60])
+                  print("SCHEDULE_LINKS", [urljoin(page_url,x) for x in links if re.search(r"(xls|xlsx|pdf|ics|schedule|распис)",x,re.I)][:60])
                   for src in scripts[:30]:
                       u=urljoin(page_url,src)
                       try:
                           with urllib.request.urlopen(urllib.request.Request(u,headers=headers),timeout=15) as r:
                               js=r.read().decode("utf-8","replace")
                           if not js: continue
-                          patterns=[r'\.from\(\s*["\\']([^"\\']+)',r'\.rpc\(\s*["\\']([^"\\']+)',r'/rest/v1/[A-Za-z0-9_./-]+',r'https?://[^"\\' ]+']
+                          patterns=[r"\\.from\\(\\s*[\\\"']([^\\\"']+)",r"\\.rpc\\(\\s*[\\\"']([^\\\"']+)",r"/rest/v1/[A-Za-z0-9_./-]+",r"https?://[^\\\"' ]+"]
                           found=[]
                           for p in patterns: found += re.findall(p,js)
                           if found:
