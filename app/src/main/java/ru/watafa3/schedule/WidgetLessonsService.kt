@@ -56,6 +56,8 @@ class WidgetLessonsFactory(private val context: Context) : RemoteViewsService.Re
         val tomorrow = context.getSharedPreferences("widget", Context.MODE_PRIVATE)
             .getBoolean("tomorrow", false)
         val date = LocalDate.now().plusDays(if (tomorrow) 1 else 0)
-        lessons = Lessons.forDate(date)
+        val settings = context.getSharedPreferences("pick_settings", Context.MODE_PRIVATE)
+        val supported = (settings.getString("faculty", "ИВТФ") == "ИВТФ" && settings.getString("group", "1-46") == "1-46" && settings.getString("subgroup", "X") == "X")
+        lessons = if (supported) Lessons.forDate(date) else emptyList()
     }
 }
