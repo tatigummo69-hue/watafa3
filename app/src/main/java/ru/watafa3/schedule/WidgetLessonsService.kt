@@ -1,5 +1,6 @@
 package ru.watafa3.schedule
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
@@ -30,6 +31,12 @@ class WidgetLessonsFactory(
         if (position !in lessons.indices) return null
         val lesson = lessons[position]
         return RemoteViews(context.packageName, R.layout.widget_lesson_item).apply {
+            val tap = PendingIntent.getBroadcast(
+                context, widgetId * 100 + position,
+                Intent(context, ScheduleWidget::class.java).setAction(ScheduleWidget.ACTION_WIDGET_TAP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            setOnClickPendingIntent(R.id.lesson_card_root, tap)
             val settings = context.getSharedPreferences("pick_settings", Context.MODE_PRIVATE)
             setViewVisibility(R.id.lesson_time, if (settings.getBoolean("show_time", true)) android.view.View.VISIBLE else android.view.View.GONE)
             setTextViewText(R.id.lesson_time, lesson.time)
