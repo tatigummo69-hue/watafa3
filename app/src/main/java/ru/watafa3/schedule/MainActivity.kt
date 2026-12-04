@@ -29,6 +29,7 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.rgb(10, 10, 12)
         window.navigationBarColor = Color.rgb(10, 10, 12)
         if (prefs.getString("group", null) == "46") prefs.edit().putString("group", "1-46").apply()
+        ScheduleRefreshWorker.schedule(this)
         showSchedule()
         ScheduleSync.syncCatalog(this) {
             ScheduleSync.syncSelected(this) { updated ->
@@ -213,7 +214,7 @@ class MainActivity : Activity() {
     private fun showWidgetSettings() {
         val root = base("Виджет Pick")
         root.addView(label("Внешний вид и содержимое", 14f, 0xFFB8B8BE.toInt()))
-        val styles = listOf("Стекло", "Тёмный", "Светлый")
+        val styles = listOf("Стекло", "Тёмный", "Светлый", "Чёрный", "Прозрачный")
         addSpinner(root, "Стиль карточек", styles, prefs.getString("widget_style", "Стекло") ?: "Стекло") {
             prefs.edit().putString("widget_style", it).apply()
         }
@@ -228,13 +229,14 @@ class MainActivity : Activity() {
         toggle("Показывать аудитории", "show_room", true)
         toggle("Показывать преподавателя", "show_teacher", true)
         toggle("Показывать тип занятия", "show_kind", true)
+        toggle("Показывать время", "show_time", true)
         val save = TextView(this).apply {
             text = "Сохранить настройки"; gravity = Gravity.CENTER; textSize = 15f; setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.BLACK); background = shape(Color.WHITE, radius = 18); setPadding(0, dp(15), 0, dp(15))
             setOnClickListener { refreshWidgets(); Toast.makeText(this@MainActivity, "Настройки сохранены", Toast.LENGTH_SHORT).show() }
         }
         root.addView(save, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
-        root.addView(label("Настройки сохраняются на устройстве и применяются к следующему обновлению виджета.", 12f, 0xFF8F8F97.toInt()))
+        root.addView(label("Размер меняется прямо на главном экране: зажми виджет и потяни за край. На больших размерах появится больше деталей.", 12f, 0xFF8F8F97.toInt()))
     }
 
     private fun refreshWidgets() {
