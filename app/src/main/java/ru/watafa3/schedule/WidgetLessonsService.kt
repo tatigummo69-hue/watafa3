@@ -25,6 +25,8 @@ class WidgetLessonsFactory(private val context: Context) : RemoteViewsService.Re
         val lesson = lessons[position]
         return RemoteViews(context.packageName, R.layout.widget_lesson_item).apply {
             setTextViewText(R.id.lesson_time, lesson.time)
+            val settings = context.getSharedPreferences("pick_settings", Context.MODE_PRIVATE)
+            setViewVisibility(R.id.lesson_room, if (settings.getBoolean("show_room", true)) android.view.View.VISIBLE else android.view.View.GONE)
             setTextViewText(R.id.lesson_room, "ауд. ${lesson.room}")
             setTextViewText(R.id.lesson_name, lesson.name)
             val kind = when (lesson.kind.lowercase()) {
@@ -33,8 +35,15 @@ class WidgetLessonsFactory(private val context: Context) : RemoteViewsService.Re
                 "лаб." -> "ЛАБОРАТОРНАЯ"
                 else -> lesson.kind.uppercase()
             }
+            setViewVisibility(R.id.lesson_kind, if (settings.getBoolean("show_kind", true)) android.view.View.VISIBLE else android.view.View.GONE)
             setTextViewText(R.id.lesson_kind, kind)
+            setViewVisibility(R.id.lesson_teacher, if (settings.getBoolean("show_teacher", true)) android.view.View.VISIBLE else android.view.View.GONE)
             setTextViewText(R.id.lesson_teacher, lesson.teacher)
+            when (settings.getString("widget_style", "Стекло")) {
+                "Тёмный" -> setInt(R.id.lesson_card_root, "setBackgroundColor", 0xFF202024.toInt())
+                "Светлый" -> { setInt(R.id.lesson_card_root, "setBackgroundColor", 0xFFE6E6E9.toInt()); setTextColor(R.id.lesson_time, 0xFF111114.toInt()); setTextColor(R.id.lesson_room, 0xFF111114.toInt()); setTextColor(R.id.lesson_name, 0xFF111114.toInt()); setTextColor(R.id.lesson_kind, 0xFF111114.toInt()); setTextColor(R.id.lesson_teacher, 0xFF44444A.toInt()) }
+                else -> Unit
+            }
         }
     }
 
