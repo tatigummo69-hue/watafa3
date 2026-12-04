@@ -37,7 +37,7 @@ const server = http.createServer(async (req, res) => {
         .map(match => match[1]).slice(0, 20);
       const hasNextData = html.includes("__NEXT_DATA__");
       const hasScheduleWords = /расписание|понедельник|аудитория|преподаватель/i.test(html);
-      const title = (html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1] || null;
+      const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || null;
       return send(res, 200, {
         source: "Поток",
         requestedUrl: POTOK_URL,
