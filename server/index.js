@@ -8,6 +8,130 @@ function send(res, status, data) {
   res.end(JSON.stringify(data, null, 2));
 }
 
+
+const POTOK_ORIGIN = "https://xn--b1aodobafmo.xn--p1ai";
+
+async function fetchPotokPage() {
+  const response = await fetch(POTOK_ORIGIN + "/%D1%80%D0%B0%D1%81%D0%BF%D0%B8%D1%81%D0%B0%D0%BD%D0%B8%D0%B5/", {
+    headers: { "User-Agent": "PickSchedule/1.0 (public timetable sync)" },
+    signal: AbortSignal.timeout(20000)
+  });
+  if (!response.ok) throw new Error("Potok page returned " + response.status);
+  return response.text();
+}
+
+function extractBalancedJson(source, start) {
+  let depth = 0, quoted = false, escaped = false;
+  for (let i = start; i < source.length; i++) {
+    const ch = source[i];
+    if (quoted) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') quoted = false;
+      continue;
+    }
+    if (ch === '"') quoted = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}" && --depth === 0) return JSON.parse(source.slice(start, i + 1));
+  }
+  throw new Error("Published timetable catalog is incomplete");
+}
+
+function extractSnapshot(html, key) {
+  const chunks = [];
+  const pattern = /self\.__next_f\.push\(\[1,("(?:\\.|[^"\\])*")\]\)/g;
+  for (const match of html.matchAll(pattern)) {
+    try { chunks.push(JSON.parse(match[1])); } catch {}
+  }
+  const flight = chunks.join("\n").replace(/\\"/g, '"');
+  const marker = '"' + key + '":{';
+  const position = flight.indexOf(marker);
+  if (position < 0) throw new Error("Published timetable catalog was not found");
+  const start = flight.indexOf("{", position + marker.length - 1);
+  return extractBalancedJson(flight, start);
+}
+
+function getPublishedCatalog(html) {
+  let snapshot;
+  try { snapshot = extractSnapshot(html, "permanentSnapshot"); }
+  catch { snapshot = extractSnapshot(html, "snapshot"); }
+  if (!Array.isArray(snapshot.faculties)) throw new Error("Invalid published timetable catalog");
+  return snapshot;
+}
+
+function decodeIcs(value) {
+  return String(value || "").replace(/\\n/g, "\n").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\");
+}
+
+function parseCalendar(ics) {
+  const unfolded = ics.replace(/\r?\n[ \t]/g, "");
+  const events = [];
+  for (const block of unfolded.split("BEGIN:VEVENT").slice(1)) {
+    const body = block.split("END:VEVENT")[0], fields = {};
+    for (const line of body.split(/\r?\n/)) {
+      const colon = line.indexOf(":");
+      if (colon < 0) continue;
+      const name = line.slice(0, colon).split(";")[0].toUpperCase();
+      if (!(name in fields)) fields[name] = line.slice(colon + 1);
+    }
+    const start = (fields.DTSTART || "").match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})/);
+    const end = (fields.DTEND || "").match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})/);
+    if (!start || !end || fields.STATUS === "CANCELLED") continue;
+    const summary = decodeIcs(fields.SUMMARY || "");
+    const split = summary.lastIndexOf(" · ");
+    const name = split >= 0 ? summary.slice(0, split) : summary;
+    const kind = split >= 0 ? summary.slice(split + 3) : "";
+    const description = decodeIcs(fields.DESCRIPTION || "");
+    const teacher = (description.match(/преподаватель:\s*([^\n]+)/i) || [])[1]?.trim() || "";
+    events.push({
+      date: start[1] + "-" + start[2] + "-" + start[3],
+      time: start[4] + ":" + start[5] + "–" + end[4] + ":" + end[5],
+      name, kind, teacher,
+      room: decodeIcs(fields.LOCATION || ""),
+      updatedAt: fields["LAST-MODIFIED"] || fields.DTSTAMP || ""
+    });
+  }
+  return events.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+}
+
+function resolvePotokGroup(snapshot, facultyLabel, courseNumber, requestedGroup) {
+  const faculty = snapshot.faculties.find(item => item.label.toLowerCase() === facultyLabel.toLowerCase() || item.id.toLowerCase() === facultyLabel.toLowerCase());
+  if (!faculty) return null;
+  const course = faculty.courses.find(item => Number(item.number) === courseNumber);
+  if (!course) return null;
+  let label = requestedGroup.trim();
+  if (faculty.id === "ivtf" && courseNumber === 1) label = label.replace(/^1-/, "");
+  const group = course.groups.find(item => String(item.label).toLowerCase() === label.toLowerCase() || String(item.id) === label);
+  return group ? { faculty, course, group } : null;
+}
+
+function resolveEnglishTrack(group, subgroup) {
+  const available = Array.isArray(group.availableEnglishTracks) ? group.availableEnglishTracks : [];
+  if (available.length === 0) return "";
+  if (available.length === 1) return available[0] === "нулевой" ? "-zero" : "-regular";
+  if (subgroup === "X" || subgroup === "нулевой" || subgroup === "zero") return available.includes("нулевой") ? "-zero" : "";
+  if (subgroup === "Y" || subgroup === "обычный" || subgroup === "regular") return available.includes("обычный") ? "-regular" : "";
+  return null;
+}
+
+function publicCatalog(snapshot) {
+  return {
+    source: "Поток", semester: snapshot.semester, updatedAt: snapshot.updatedAt,
+    validFrom: snapshot.validFrom, validUntil: snapshot.validUntil,
+    faculties: snapshot.faculties.map(faculty => ({
+      id: faculty.id, name: faculty.label,
+      courses: faculty.courses.map(course => ({
+        number: course.number,
+        groups: course.groups.map(group => ({
+          id: group.id,
+          name: faculty.id === "ivtf" && course.number === 1 ? "1-" + group.label : group.label,
+          tracks: group.availableEnglishTracks || []
+        }))
+      }))
+    }))
+  };
+}
+
 const server = http.createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
@@ -253,11 +377,49 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (req.method === "GET" && url.pathname === "/api/catalog") {
+    try {
+      const html = await fetchPotokPage();
+      return send(res, 200, publicCatalog(getPublishedCatalog(html)));
+    } catch (error) {
+      return send(res, 502, { error: "catalog_sync_failed", message: String(error.message || error) });
+    }
+  }
+
   if (req.method === "GET" && url.pathname === "/api/schedule") {
-    return send(res, 503, {
-      error: "schedule_source_not_connected",
-      message: "Источник расписания ещё не подключён. Данные не выдумываются."
-    });
+    try {
+      const facultyName = url.searchParams.get("faculty") || "ИВТФ";
+      const courseNumber = Number(url.searchParams.get("course") || 1);
+      const groupName = url.searchParams.get("group") || "1-46";
+      const subgroup = url.searchParams.get("subgroup") || "X";
+      if (!Number.isInteger(courseNumber) || courseNumber < 1 || courseNumber > 6) return send(res, 400, { error: "invalid_course" });
+      const html = await fetchPotokPage();
+      const snapshot = getPublishedCatalog(html);
+      const resolved = resolvePotokGroup(snapshot, facultyName, courseNumber, groupName);
+      if (!resolved) return send(res, 404, { error: "group_not_found", faculty: facultyName, course: courseNumber, group: groupName });
+      const track = resolveEnglishTrack(resolved.group, subgroup);
+      if (track === null) return send(res, 400, { error: "english_subgroup_required", available: resolved.group.availableEnglishTracks || [] });
+      const feedPath = "/calendars/" + resolved.faculty.id + "-" + courseNumber + "-" + resolved.group.id + track + ".ics";
+      const feedResponse = await fetch(new URL(feedPath, POTOK_ORIGIN), {
+        headers: { "User-Agent": "PickSchedule/1.0 (public timetable sync)", "Accept": "text/calendar" },
+        signal: AbortSignal.timeout(25000)
+      });
+      if (!feedResponse.ok) return send(res, feedResponse.status === 404 ? 404 : 502, { error: "calendar_feed_unavailable", status: feedResponse.status });
+      const ics = await feedResponse.text();
+      if (!ics.startsWith("BEGIN:VCALENDAR")) return send(res, 502, { error: "invalid_calendar_feed" });
+      let lessons = parseCalendar(ics);
+      const date = url.searchParams.get("date");
+      if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { error: "invalid_date" });
+      if (date) lessons = lessons.filter(item => item.date === date);
+      return send(res, 200, {
+        ok: true, source: "Поток", semester: snapshot.semester, catalogUpdatedAt: snapshot.updatedAt,
+        faculty: resolved.faculty.label, course: courseNumber, group: resolved.group.label,
+        groupId: resolved.group.id, subgroup, englishTrack: track || null,
+        lessonCount: lessons.length, lessons
+      });
+    } catch (error) {
+      return send(res, 502, { error: "schedule_sync_failed", message: String(error.message || error) });
+    }
   }
 
   return send(res, 404, { error: "not_found" });
