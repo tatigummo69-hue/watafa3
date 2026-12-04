@@ -119,7 +119,6 @@ class ScheduleWidget : AppWidgetProvider() {
         )
         views.setOnClickPendingIntent(R.id.widget_root, tap)
         views.setOnClickPendingIntent(R.id.day, tap)
-        views.setOnClickPendingIntent(R.id.lessons, tap)
         views.setOnClickPendingIntent(R.id.empty, tap)
         m.updateAppWidget(id, views)
     }
