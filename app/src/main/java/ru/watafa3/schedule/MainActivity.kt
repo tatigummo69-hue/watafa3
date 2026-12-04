@@ -72,7 +72,8 @@ class MainActivity : Activity() {
         val faculty = prefs.getString("faculty", "ИВТФ") ?: "ИВТФ"
         val group = prefs.getString("group", "1-46") ?: "1-46"
         val subgroup = prefs.getString("subgroup", "X") ?: "X"
-        root.addView(label("$faculty  ·  $group  ·  подгруппа $subgroup", 14f, 0xFFB8B8BE.toInt()))
+        val course = prefs.getString("course", "1") ?: "1"
+        root.addView(label("$faculty  ·  $course курс · $group  ·  подгруппа $subgroup", 14f, 0xFFB8B8BE.toInt()))
         val switcher = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; background = shape(0xFF222226.toInt(), 0x44FFFFFF)
             setPadding(dp(5), dp(5), dp(5), dp(5))
@@ -89,7 +90,7 @@ class MainActivity : Activity() {
         }
         root.addView(switcher, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(16) })
         root.addView(label(date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))).replaceFirstChar { it.uppercase() }, 17f, Color.WHITE, true))
-        val currentGroup = faculty == "ИВТФ" && group == "1-46" && subgroup == "X"
+        val currentGroup = faculty == "ИВТФ" && course == "1" && group == "1-46" && subgroup == "X"
         val lessons = if (currentGroup) Lessons.forDate(date) else emptyList()
         if (!currentGroup) {
             root.addView(label("Для выбранной группы расписание ещё не загружено из Потока. Пока доступна сохранённая группа ИВТФ · 1-46 · X.", 14f, 0xFFBDBDC4.toInt()))
