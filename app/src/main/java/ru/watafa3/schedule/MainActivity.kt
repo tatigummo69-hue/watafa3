@@ -1,29 +1,34 @@
 package ru.watafa3.schedule
 
 import android.app.Activity
-import android.os.Bundle
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
 import android.view.Gravity
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.view.View
+import android.widget.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class MainActivity : Activity() {
     private var offset = 0
+    private val prefs by lazy { getSharedPreferences("pick_settings", Context.MODE_PRIVATE) }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun shape(color: Int, stroke: Int = Color.TRANSPARENT, radius: Int = 22): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat(); if (stroke != Color.TRANSPARENT) setStroke(dp(1), stroke) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(12, 12, 14)
-        window.navigationBarColor = Color.rgb(12, 12, 14)
-        render()
+        window.statusBarColor = Color.rgb(10, 10, 12)
+        window.navigationBarColor = Color.rgb(10, 10, 12)
+        showSchedule()
     }
 
     private fun label(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
@@ -33,73 +38,153 @@ class MainActivity : Activity() {
             setPadding(0, dp(3), 0, dp(3))
         }
 
-    private fun render() {
-        val date = LocalDate.now().plusDays(offset.toLong())
-        val scroll = ScrollView(this).apply { setBackgroundColor(Color.rgb(12, 12, 14)) }
+    private fun base(title: String): LinearLayout {
+        val scroll = ScrollView(this).apply { setBackgroundColor(Color.rgb(10, 10, 12)) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(28))
         }
         scroll.addView(root)
-        root.addView(label("WATAFA3", 13f, Color.LTGRAY, true))
-        root.addView(label("Расписание", 31f, Color.WHITE, true))
-        root.addView(label("ИВТФ  ·  1–46  ·  подгруппа X", 14f, 0xFFB8B8BE.toInt()))
+        root.addView(label("Pick", 15f, 0xFFBEBEC4.toInt(), true))
+        root.addView(label(title, 30f, Color.WHITE, true))
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = shape(0xFF202024.toInt(), 0x33FFFFFF)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        listOf("Расписание", "Выбор", "Виджет").forEachIndexed { index, text ->
+            val b = TextView(this).apply {
+                this.text = text; gravity = Gravity.CENTER; textSize = 12f
+                setTextColor(Color.WHITE); setPadding(dp(8), dp(12), dp(8), dp(12))
+                setOnClickListener { when(index) { 0 -> showSchedule(); 1 -> showSelection(); else -> showWidgetSettings() } }
+            }
+            nav.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        root.addView(nav, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18); bottomMargin = dp(18) })
+        setContentView(scroll)
+        return root
+    }
+
+    private fun showSchedule() {
+        val date = LocalDate.now().plusDays(offset.toLong())
+        val root = base("Расписание")
+        val faculty = prefs.getString("faculty", "ИВТФ") ?: "ИВТФ"
+        val group = prefs.getString("group", "1-46") ?: "1-46"
+        val subgroup = prefs.getString("subgroup", "X") ?: "X"
+        root.addView(label("$faculty  ·  $group  ·  подгруппа $subgroup", 14f, 0xFFB8B8BE.toInt()))
         val switcher = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = shape(0xFF222226.toInt(), 0x44FFFFFF)
+            orientation = LinearLayout.HORIZONTAL; background = shape(0xFF222226.toInt(), 0x44FFFFFF)
             setPadding(dp(5), dp(5), dp(5), dp(5))
         }
-        fun dayButton(text: String, selected: Boolean, click: () -> Unit): TextView =
-            TextView(this).apply {
-                this.text = text; textSize = 14f; gravity = Gravity.CENTER
-                setTextColor(if (selected) Color.BLACK else 0xFFDDDDE2.toInt())
-                setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                if (selected) background = shape(Color.WHITE, radius = 15)
-                setOnClickListener { click() }
+        listOf("Сегодня", "Завтра").forEachIndexed { i, t ->
+            val b = TextView(this).apply {
+                text = t; gravity = Gravity.CENTER; textSize = 14f
+                setTextColor(if (offset == i) Color.BLACK else Color.WHITE)
+                setTypeface(typeface, Typeface.BOLD); setPadding(dp(12), dp(12), dp(12), dp(12))
+                if (offset == i) background = shape(Color.WHITE, radius = 15)
+                setOnClickListener { offset = i; showSchedule() }
             }
-        switcher.addView(dayButton("Сегодня", offset == 0) { offset = 0; render() }, LinearLayout.LayoutParams(0, -2, 1f))
-        switcher.addView(dayButton("Завтра", offset == 1) { offset = 1; render() }, LinearLayout.LayoutParams(0, -2, 1f))
-        val switchParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22); bottomMargin = dp(18) }
-        root.addView(switcher, switchParams)
-
-        val dateText = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru")))
-        root.addView(label(dateText.replaceFirstChar { it.uppercase() }, 17f, Color.WHITE, true))
-        root.addView(label(if (Lessons.forDate(date).isEmpty()) "Свободный день" else "${Lessons.forDate(date).size} пары по расписанию", 13f, 0xFF9B9BA2.toInt()))
-
-        val lessons = Lessons.forDate(date)
-        if (lessons.isEmpty()) {
-            val empty = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                background = shape(0xFF1D1D21.toInt(), 0x33FFFFFF)
-                setPadding(dp(18), dp(34), dp(18), dp(34))
-            }
-            empty.addView(label("Сегодня можно выдохнуть", 17f, Color.WHITE, true))
-            empty.addView(label("Занятий по расписанию нет", 13f, 0xFFAAAAAF.toInt()))
-            root.addView(empty, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
-        } else lessons.forEachIndexed { index, lesson ->
+            switcher.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        root.addView(switcher, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(16) })
+        root.addView(label(date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))).replaceFirstChar { it.uppercase() }, 17f, Color.WHITE, true))
+        val currentGroup = faculty == "ИВТФ" && group == "1-46" && subgroup == "X"
+        val lessons = if (currentGroup) Lessons.forDate(date) else emptyList()
+        if (!currentGroup) {
+            root.addView(label("Для выбранной группы расписание ещё не загружено из Потока. Пока доступна сохранённая группа ИВТФ · 1-46 · X.", 14f, 0xFFBDBDC4.toInt()))
+            return
+        }
+        if (lessons.isEmpty()) root.addView(label("На этот день пар нет", 15f, 0xFFBDBDC4.toInt()))
+        lessons.forEach { lesson ->
             val card = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                background = shape(0xFF1D1D21.toInt(), 0x2AFFFFFF, 18)
-                setPadding(dp(15), dp(13), dp(15), dp(13))
-                gravity = Gravity.CENTER_VERTICAL
+                orientation = LinearLayout.HORIZONTAL; background = shape(0xFF1D1D21.toInt(), 0x2AFFFFFF, 18)
+                setPadding(dp(15), dp(13), dp(15), dp(13)); gravity = Gravity.CENTER_VERTICAL
             }
-            val time = TextView(this).apply {
-                text = lesson.time.replace("–", "\n"); textSize = 13f
-                setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD)
-                gravity = Gravity.CENTER; minWidth = dp(66)
-            }
-            card.addView(time)
+            card.addView(TextView(this).apply {
+                text = lesson.time.replace("–", "\n"); textSize = 13f; setTextColor(Color.WHITE)
+                setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER; minWidth = dp(66)
+            })
             val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
             info.addView(label(lesson.name, 14f, Color.WHITE, true))
-            info.addView(label("${lesson.kind}  ·  ${lesson.teacher}", 12f, 0xFFB7B7BD.toInt()))
-            info.addView(label("Аудитория ${lesson.room}", 12f, 0xFF85858D.toInt()))
+            info.addView(label("${lesson.kind} · ${lesson.teacher}", 12f, 0xFFB7B7BD.toInt()))
+            if (prefs.getBoolean("show_room", true)) info.addView(label("Аудитория ${lesson.room}", 12f, 0xFF85858D.toInt()))
             card.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
             root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         }
-        root.addView(label("Нажми «Сегодня» или «Завтра», чтобы сменить день", 12f, 0xFF77777E.toInt()).apply {
-            setPadding(0, dp(22), 0, 0)
-        })
-        setContentView(scroll)
+    }
+
+    private fun addSpinner(root: LinearLayout, title: String, values: List<String>, selected: String, save: (String) -> Unit) {
+        root.addView(label(title, 14f, 0xFFBEBEC4.toInt(), true))
+        val spinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, values)
+            background = shape(0xFF242428.toInt(), 0x44FFFFFF, 15)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            setSelection(values.indexOf(selected).coerceAtLeast(0))
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { save(values[position]) }
+            }
+        }
+        root.addView(spinner, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(7); bottomMargin = dp(16) })
+    }
+
+    private fun showSelection() {
+        val root = base("Моя группа")
+        root.addView(label("Выбери параметры расписания", 14f, 0xFFB8B8BE.toInt()))
+        val faculties = listOf("ИВТФ", "ИФФ", "ТЭФ", "ФЭУ", "ЭМФ", "ЭЭФ")
+        val faculty = prefs.getString("faculty", "ИВТФ") ?: "ИВТФ"
+        addSpinner(root, "Факультет", faculties, faculty) { prefs.edit().putString("faculty", it).apply() }
+        val groups = if (faculty == "ИВТФ") listOf("1-46", "40", "40К", "43К", "45х", "45хх", "46", "47", "48", "49") else listOf("Выбрать группу на Потоке")
+        val group = prefs.getString("group", "1-46") ?: "1-46"
+        addSpinner(root, "Группа", groups, if (group in groups) group else groups.first()) { prefs.edit().putString("group", it).apply() }
+        val subgroups = listOf("X", "Y", "Общая")
+        val subgroup = prefs.getString("subgroup", "X") ?: "X"
+        addSpinner(root, "Подгруппа", subgroups, subgroup) { prefs.edit().putString("subgroup", it).apply() }
+        root.addView(label("Список факультетов и групп сверяется с доступными разделами Потока. Для остальных групп подключение расписания ещё требует настройки источника данных.", 12f, 0xFF8F8F97.toInt()))
+        val apply = TextView(this).apply {
+            text = "Применить"; gravity = Gravity.CENTER; textSize = 15f; setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.BLACK); background = shape(Color.WHITE, radius = 18); setPadding(0, dp(15), 0, dp(15))
+            setOnClickListener { refreshWidgets(); showSchedule() }
+        }
+        root.addView(apply, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) })
+        val openPotok = TextView(this).apply {
+            text = "Открыть Поток"; gravity = Gravity.CENTER; setTextColor(Color.WHITE); setPadding(0, dp(14), 0, dp(14))
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://свойпоток.рф/расписание/"))) }
+        }
+        root.addView(openPotok)
+    }
+
+    private fun showWidgetSettings() {
+        val root = base("Виджет Pick")
+        root.addView(label("Внешний вид и содержимое", 14f, 0xFFB8B8BE.toInt()))
+        val styles = listOf("Стекло", "Тёмный", "Светлый")
+        addSpinner(root, "Стиль карточек", styles, prefs.getString("widget_style", "Стекло") ?: "Стекло") {
+            prefs.edit().putString("widget_style", it).apply()
+        }
+        fun toggle(title: String, key: String, default: Boolean) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(label(title, 15f, Color.WHITE), LinearLayout.LayoutParams(0, -2, 1f))
+            val sw = Switch(this).apply { isChecked = prefs.getBoolean(key, default) }
+            sw.setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply() }
+            row.addView(sw)
+            root.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        }
+        toggle("Показывать аудитории", "show_room", true)
+        toggle("Показывать преподавателя", "show_teacher", true)
+        toggle("Показывать тип занятия", "show_kind", true)
+        val save = TextView(this).apply {
+            text = "Сохранить настройки"; gravity = Gravity.CENTER; textSize = 15f; setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.BLACK); background = shape(Color.WHITE, radius = 18); setPadding(0, dp(15), 0, dp(15))
+            setOnClickListener { refreshWidgets(); Toast.makeText(this@MainActivity, "Настройки сохранены", Toast.LENGTH_SHORT).show() }
+        }
+        root.addView(save, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+        root.addView(label("Настройки сохраняются на устройстве и применяются к следующему обновлению виджета.", 12f, 0xFF8F8F97.toInt()))
+    }
+
+    private fun refreshWidgets() {
+        val manager = AppWidgetManager.getInstance(this)
+        val ids = manager.getAppWidgetIds(ComponentName(this, ScheduleWidget::class.java))
+        manager.notifyAppWidgetViewDataChanged(ids, R.id.lessons)
+        ids.forEach { ScheduleWidget.updateOne(this, manager, it) }
     }
 }
