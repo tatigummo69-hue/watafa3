@@ -34,6 +34,10 @@ class ScheduleWidget : AppWidgetProvider() {
         val date = LocalDate.now().plusDays(if (tomorrow) 1 else 0)
         val day = date.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale("ru")))
         val views = RemoteViews(c.packageName, R.layout.widget_layout)
+        val options = m.getAppWidgetOptions(id)
+        val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
+        val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+        views.setViewVisibility(R.id.day, if (minHeight < 120) android.view.View.GONE else android.view.View.VISIBLE)
         views.setTextViewText(
             R.id.day,
             (if (tomorrow) "ЗАВТРА · " else "СЕГОДНЯ · ") + day.uppercase(Locale("ru"))
@@ -55,9 +59,27 @@ class ScheduleWidget : AppWidgetProvider() {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             data = android.net.Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
         }
+        serviceIntent.putExtra("widget_min_width", minWidth)
+        serviceIntent.putExtra("widget_min_height", minHeight)
         views.setRemoteAdapter(R.id.lessons, serviceIntent)
         views.setEmptyView(R.id.lessons, R.id.empty)
         views.setTextViewText(R.id.toggle, if (tomorrow) "← Сегодня" else "Завтра →")
+        val style = selection.getString("widget_style", "Стекло")
+        val background = when (style) {
+            "Тёмный" -> R.drawable.widget_bg_dark
+            "Светлый" -> R.drawable.widget_bg_light
+            "Чёрный" -> R.drawable.widget_bg_black
+            "Прозрачный" -> R.drawable.widget_bg_clear
+            else -> R.drawable.widget_bg
+        }
+        views.setInt(R.id.widget_root, "setBackgroundResource", background)
+        if (style == "Светлый") {
+            views.setTextColor(R.id.day, 0xFF151519.toInt())
+            views.setTextColor(R.id.toggle, 0xFF151519.toInt())
+        } else {
+            views.setTextColor(R.id.day, 0xFFFFFFFF.toInt())
+            views.setTextColor(R.id.toggle, 0xFFFFFFFF.toInt())
+        }
         val toggle = PendingIntent.getBroadcast(
             c, id,
             Intent(c, ScheduleWidget::class.java).setAction(ACTION_TOGGLE),
