@@ -61,6 +61,7 @@ class ScheduleWidget : AppWidgetProvider() {
     }
 
     companion object {
+        fun updateOne(c: Context, m: AppWidgetManager, id: Int) { ScheduleWidget().update(c, m, id) }
         const val ACTION_TOGGLE = "ru.watafa3.schedule.TOGGLE_DAY"
     }
 }
