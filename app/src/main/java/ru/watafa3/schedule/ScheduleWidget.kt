@@ -39,8 +39,18 @@ class ScheduleWidget : AppWidgetProvider() {
             (if (tomorrow) "ЗАВТРА · " else "СЕГОДНЯ · ") + day.uppercase(Locale("ru"))
         )
         val selection = c.getSharedPreferences("pick_settings", Context.MODE_PRIVATE)
-        val supported = selection.getString("faculty", "ИВТФ") == "ИВТФ" && selection.getString("group", "1-46") == "1-46" && selection.getString("subgroup", "X") == "X"
-        views.setTextViewText(R.id.empty, if (!supported) "Для этой группы ещё нет загруженного расписания" else if (Lessons.forDate(date).isEmpty()) "Пар нет" else "")
+        val faculty = selection.getString("faculty", "ИВТФ") ?: "ИВТФ"
+        val course = selection.getString("course", "1")?.toIntOrNull() ?: 1
+        val group = selection.getString("group", "1-46") ?: "1-46"
+        val subgroup = selection.getString("subgroup", "X") ?: "X"
+        val database = ScheduleDatabase(c)
+        val hasData = database.hasLessonsForGroup(faculty, course, group, subgroup)
+        val hasToday = database.lessonsFor(date, faculty, course, group, subgroup).isNotEmpty()
+        views.setTextViewText(
+            R.id.empty,
+            if (!hasData) "Нет сохранённого расписания. Открой Pick с интернетом для синхронизации."
+            else if (!hasToday) "Пар нет" else ""
+        )
         val serviceIntent = Intent(c, WidgetLessonsService::class.java).apply {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             data = android.net.Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
