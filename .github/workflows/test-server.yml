@@ -1,0 +1,50 @@
+name: Test Pick timetable backend
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'server/**'
+      - '.github/workflows/test-server.yml'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Syntax check
+        run: node --check server/index.js
+      - name: Test live public sync routes
+        working-directory: server
+        run: |
+          npm start > /tmp/pick-server.log 2>&1 &
+          echo $! > /tmp/pick-server.pid
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/health >/dev/null; then break; fi
+            sleep 1
+          done
+          echo "HEALTH:"
+          curl -fsS http://127.0.0.1:3000/health
+          echo
+          echo "CATALOG:"
+          curl -fsS http://127.0.0.1:3000/api/catalog > /tmp/catalog.json
+          python - <<'PY'
+          import json
+          d=json.load(open("/tmp/catalog.json"))
+          print("semester:",d.get("semester"),"faculties:",len(d.get("faculties",[])))
+          f=next((x for x in d.get("faculties",[]) if x.get("id")=="ivtf"),None)
+          c=next((x for x in f.get("courses",[]) if x.get("number")==1),None) if f else None
+          g=next((x for x in c.get("groups",[]) if x.get("name")=="1-46"),None) if c else None
+          print("target_group:",g)
+          assert g and g.get("id")=="923", "IVTF 1-46 catalog mapping missing"
+          PY
+          echo "SCHEDULE:"
+          curl -fsS "http://127.0.0.1:3000/api/schedule?faculty=%D0%98%D0%92%D0%A2%D0%A4&course=1&group=1-46&subgroup=X" > /tmp/schedule.json
+          python - <<'PY'
+          import json
+          d=json.load(open("/tmp/schedule.json"))
+          print("ok:",d.get("ok"),"group:",d.get("group"),"track:",d.get("englishTrack"),"lessons:",d.get("lessonCount"))
+          print("sample:",d.get("lessons",[])[:2])
+          assert d.get("ok") and d.get("groupId")=="923" and d.get("lessonCount",0)>0, "schedule feed sync returned no lessons"
+          PY
