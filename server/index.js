@@ -24,8 +24,6 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true, service: "pick-server" });
   }
 
-  // Diagnostic probe of the public Potok schedule page.
-  // It reports page structure only; it does not bypass login or access controls.
   if (req.method === "GET" && url.pathname === "/debug/potok") {
     try {
       const response = await fetch(POTOK_URL, {
@@ -55,6 +53,58 @@ const server = http.createServer(async (req, res) => {
       return send(res, 502, {
         error: "potok_probe_failed",
         message: error.name === "TimeoutError" ? "Источник не ответил за 15 секунд." : String(error.message || error)
+      });
+    }
+  }
+
+  // Inspect public JavaScript bundles for API route clues. No credentials or query strings are returned.
+  if (req.method === "GET" && url.pathname === "/debug/potok-assets") {
+    try {
+      const page = await fetch(POTOK_URL, {
+        headers: { "User-Agent": "PickScheduleProbe/1.0 (public page diagnostics)" },
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!page.ok) {
+        return send(res, 502, { error: "potok_page_failed", httpStatus: page.status });
+      }
+      const html = await page.text();
+      const scriptPaths = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)]
+        .map(match => match[1]).slice(0, 20);
+      const scripts = await Promise.all(scriptPaths.map(async (path) => {
+        try {
+          const scriptUrl = new URL(path, page.url);
+          const response = await fetch(scriptUrl, {
+            headers: { "User-Agent": "PickScheduleProbe/1.0 (public page diagnostics)" },
+            signal: AbortSignal.timeout(12000)
+          });
+          return response.ok ? await response.text() : "";
+        } catch {
+          return "";
+        }
+      }));
+      const bundle = scripts.join("\n");
+      const strings = [...bundle.matchAll(/["']([^"'\\\n]{2,180})["']/g)].map(match => match[1]);
+      const relevant = [...new Set(strings
+        .filter(value => /(api|schedule|timetable|lesson|group|supabase|graphql|расписан|заняти|групп)/i.test(value))
+        .filter(value => !/(token|secret|password|authorization|apikey|api_key|bearer)/i.test(value))
+        .map(value => value.split(/[?#]/)[0])
+        .filter(value => value.length > 1))].slice(0, 100);
+      const hosts = [...new Set((bundle.match(/https?:\\?\/\\?\/[^"'\\\s)]+/g) || [])
+        .map(value => value.replace(/\\\//g, "/").split(/[/?#]/)[2])
+        .filter(Boolean))].slice(0, 30);
+      return send(res, 200, {
+        source: "Поток",
+        pageHttpStatus: page.status,
+        bundlesFound: scriptPaths.length,
+        bundlesDownloaded: scripts.filter(Boolean).length,
+        totalBundleBytes: Buffer.byteLength(bundle, "utf8"),
+        externalHosts: hosts,
+        apiClues: relevant
+      });
+    } catch (error) {
+      return send(res, 502, {
+        error: "potok_assets_probe_failed",
+        message: error.name === "TimeoutError" ? "Загрузка файлов заняла слишком долго." : String(error.message || error)
       });
     }
   }
