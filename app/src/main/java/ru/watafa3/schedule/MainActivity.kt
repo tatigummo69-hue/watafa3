@@ -55,17 +55,21 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(24), dp(20), dp(28))
         }
         scroll.addView(root)
-        root.addView(label("Pick", 15f, 0xFFBEBEC4.toInt(), true))
+        root.addView(label("Pick", 18f, Color.WHITE, true))
         root.addView(label(title, 30f, Color.WHITE, true))
+        root.addView(label("ТВОЁ РАСПИСАНИЕ · ИГЭУ", 10f, 0xFF85858D.toInt(), true))
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             background = shape(0xFF202024.toInt(), 0x33FFFFFF)
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
+        val activeTab = when (title) { "Расписание" -> 0; "Моя группа" -> 1; else -> 2 }
         listOf("Расписание", "Выбор", "Виджет").forEachIndexed { index, text ->
             val b = TextView(this).apply {
                 this.text = text; gravity = Gravity.CENTER; textSize = 12f
-                setTextColor(Color.WHITE); setPadding(dp(8), dp(12), dp(8), dp(12))
+                setTextColor(if (index == activeTab) Color.BLACK else 0xFFB8B8BE.toInt())
+                if (index == activeTab) background = shape(Color.WHITE, radius = 14)
+                setPadding(dp(8), dp(12), dp(8), dp(12))
                 setOnClickListener { when(index) { 0 -> showSchedule(); 1 -> showSelection(); else -> showWidgetSettings() } }
             }
             nav.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
