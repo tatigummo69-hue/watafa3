@@ -24,3 +24,6 @@ Android-приложение и домашний экранный виджет �
 
 
 - Widget layout reverted to the previously working RemoteViews structure; compact 2×2 minimum size retained.
+
+
+- Widget UI refreshed with a restrained monochrome glass look; the proven three-view RemoteViews structure and 2×2 minimum size are preserved.
