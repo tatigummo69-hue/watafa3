@@ -29,8 +29,8 @@ jobs:
                   with urllib.request.urlopen(urllib.request.Request(urljoin(base,p),headers=h),timeout=12) as r: return r.read().decode("utf-8","replace")
               except: return ""
           with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex: scripts=list(ex.map(get,parser.src))
-          bundle="\\n".join(scripts)
-          urlm=re.search(r"https://[a-z0-9]+\\.supabase\\.co",bundle)
+          bundle="\\n".join(scripts).replace("\\\\/", "/").replace("\\/", "/")
+          urlm=re.search(r"https?://[a-z0-9]+\\.supabase\\.co",bundle)
           keym=re.search(r"sb_publishable_[A-Za-z0-9._-]+",bundle)
           if not keym:
               m=re.search(r"supabasePublishableKey.{0,300}",bundle)
@@ -38,6 +38,8 @@ jobs:
               print("PUBLIC_API_CONFIG_FOUND",bool(urlm),False)
               raise SystemExit(0)
           if not urlm:
+              for term in ["supabaseProjectUrl","supabase.co","supabasePublishableKey"]:
+                  p=bundle.find(term); print("CONFIG_CONTEXT",term,bundle[max(0,p-300):p+600] if p>=0 else "missing")
               print("PUBLIC_API_CONFIG_FOUND",False,True)
               raise SystemExit(0)
           api=urlm.group(0); key=keym.group(0)
