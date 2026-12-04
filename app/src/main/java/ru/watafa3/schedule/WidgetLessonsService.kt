@@ -32,9 +32,9 @@ class WidgetLessonsFactory(
         if (position !in lessons.indices) return null
         val lesson = lessons[position]
         return RemoteViews(context.packageName, R.layout.widget_lesson_item).apply {
+            val settings = context.getSharedPreferences("pick_settings", Context.MODE_PRIVATE)
             setViewVisibility(R.id.lesson_time, if (settings.getBoolean("show_time", true)) android.view.View.VISIBLE else android.view.View.GONE)
             setTextViewText(R.id.lesson_time, lesson.time)
-            val settings = context.getSharedPreferences("pick_settings", Context.MODE_PRIVATE)
             setViewVisibility(R.id.lesson_room, if (settings.getBoolean("show_room", true)) android.view.View.VISIBLE else android.view.View.GONE)
             setTextViewText(R.id.lesson_room, "ауд. ${lesson.room}")
             setTextViewText(R.id.lesson_name, lesson.name)
